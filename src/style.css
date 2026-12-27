@@ -1,0 +1,96 @@
+/* Notes stay in normal flow until the client finds enough free space. */
+:where(article.has-margin-notes, article:has(aside.margin-note[data-margin-anchor])) {
+  --margin-width: 220px;
+  --margin-gap: 40px;
+  --margin-ink: var(--darkgray, currentColor);
+  position: relative;
+}
+
+article aside.margin-note[data-margin-anchor] {
+  box-sizing: border-box;
+  margin-block: 0.75em;
+  padding-inline-start: 0.75em;
+  border-inline-start: 2px solid var(--margin-ink);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+article aside.margin-note[data-margin-anchor] > .margin-title {
+  color: var(--margin-ink);
+  font-weight: 600;
+}
+
+article :is(.margin-reference, .margin-back) {
+  color: var(--margin-ink);
+  padding-inline: 0.15em;
+}
+
+article :is(.margin-reference, .margin-back, [data-margin-note]):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* The client measures physical coordinates and opts in only when the gutter fits. */
+@media screen {
+  article aside.margin-note[data-margin-anchor].margin-positioned {
+    position: absolute;
+    left: var(--margin-note-left);
+    top: var(--margin-note-top);
+    width: var(--margin-width);
+    margin: 0;
+  }
+}
+
+article mark[data-ink].margin-enhanced {
+  background: none;
+  color: inherit;
+}
+
+article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor]))
+  svg:is(.margin-connectors, .rough-annotation) {
+  pointer-events: none;
+}
+
+article aside.margin-note[data-margin-anchor].margin-related {
+  outline: 1px solid var(--margin-ink);
+  outline-offset: 2px;
+}
+
+article [data-margin-note].margin-related {
+  outline: 1px solid var(--margin-ink);
+  outline-offset: 2px;
+}
+
+article .margin-reference.margin-related {
+  text-decoration: underline;
+}
+
+article svg.margin-connectors .margin-connector.margin-related {
+  stroke-width: 1.75;
+}
+
+@media (forced-colors: active) {
+  article mark[data-ink] {
+    text-decoration: underline;
+  }
+}
+
+@media print {
+  article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor])) {
+    min-height: 0 !important;
+  }
+
+  article aside.margin-note[data-margin-anchor].margin-positioned {
+    position: static !important;
+    width: auto !important;
+  }
+
+  article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor]))
+    svg:is(.margin-connectors, .rough-annotation) {
+    display: none;
+  }
+
+  article mark[data-ink] {
+    text-decoration: underline;
+  }
+}
