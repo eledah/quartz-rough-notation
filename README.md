@@ -32,6 +32,8 @@ Rereading can give a sentence ==a new meaning==.
 
 Use `[!margin|circle]` to circle a short highlight instead of underlining it. Unknown styles use the underline. If the paragraph has no highlight, the note links to the paragraph without drawing over it. If the paragraph has several highlights, Quartz warns and leaves the original callout in place rather than guessing. Nested, detached, and malformed callouts are also left in place.
 
+Underlines and circles draw themselves once per page visit, when the highlight first comes into view. Resizing does not replay the animation. If you prefer reduced motion or your browser does not support Intersection Observer, the ink is drawn without animation. With JavaScript disabled, the original highlight remains.
+
 ## Style the annotated article
 
 Override these properties on the article itself:

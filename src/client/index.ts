@@ -50,7 +50,7 @@ function clearInk(pair: Pair) {
   pair.anchor.classList.remove("margin-enhanced");
 }
 
-function drawInk(pair: Pair, forcedColors: boolean) {
+function drawInk(pair: Pair, forcedColors: boolean, animate: boolean) {
   const { anchor } = pair;
   if (!anchor.hasAttribute("data-ink")) return;
   const rects = fragments(anchor);
@@ -90,7 +90,10 @@ function drawInk(pair: Pair, forcedColors: boolean) {
     .map((value) => value.toFixed(1))
     .join(",");
   if (pair.inkGeometry !== geometry) {
+    pair.ink.animate = animate;
     pair.ink.show();
+    // Rough Notation also redraws on resize; only this first show may animate.
+    pair.ink.animate = false;
     pair.inkGeometry = geometry;
     anchor.classList.toggle("margin-enhanced", !!pair.inkSvg?.firstElementChild);
   }
@@ -237,6 +240,23 @@ export function mount(article: HTMLElement): () => void {
   const controller = new AbortController();
   const { signal } = controller;
   const forcedColors = window.matchMedia("(forced-colors: active)");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // Pending anchors keep their native highlight until the observer sees them.
+  const pendingInk = new Map<Element, boolean>();
+  const inkObserver =
+    typeof IntersectionObserver === "undefined"
+      ? undefined
+      : new IntersectionObserver((entries) => {
+          for (const { target, isIntersecting } of entries) {
+            if (pendingInk.has(target)) pendingInk.set(target, isIntersecting);
+          }
+          schedule();
+        });
+  if (inkObserver) {
+    for (const { anchor } of pairs) {
+      if (anchor.hasAttribute("data-ink")) pendingInk.set(anchor, false);
+    }
+  }
   const sidebars = Array.from(doc.querySelectorAll(".sidebar"));
   const ancestors: HTMLElement[] = [];
   for (let el: HTMLElement | null = article; el; el = el.parentElement) ancestors.push(el);
@@ -359,7 +379,20 @@ export function mount(article: HTMLElement): () => void {
         if (path) pair.path.setAttribute("d", path);
       }
     }
-    for (const pair of pairs) drawInk(pair, forcedColors.matches);
+    for (const pair of pairs) {
+      const { anchor } = pair;
+      const pending = pendingInk.has(anchor);
+      const animate = pending && !reducedMotion.matches && !forcedColors.matches;
+      if (animate && !pendingInk.get(anchor)) {
+        inkObserver?.observe(anchor);
+        continue;
+      }
+      drawInk(pair, forcedColors.matches, animate);
+      if (pending && pair.inkSvg?.firstElementChild) {
+        pendingInk.delete(anchor);
+        inkObserver?.unobserve(anchor);
+      }
+    }
   }
 
   function schedule() {
@@ -381,6 +414,13 @@ export function mount(article: HTMLElement): () => void {
   doc.addEventListener("load", imageChanged, { signal, capture: true });
   doc.addEventListener("error", imageChanged, { signal, capture: true });
   forcedColors.addEventListener("change", schedule, { signal });
+  reducedMotion.addEventListener("change", () => {
+    // Finish any strokes already drawing, then render the pending marks statically.
+    if (reducedMotion.matches) {
+      for (const { ink } of pairs) ink?.show();
+    }
+    schedule();
+  }, { signal });
   doc.fonts?.addEventListener("loadingdone", schedule, { signal });
   doc.fonts?.addEventListener("loadingerror", schedule, { signal });
   void doc.fonts?.ready.then(() => {
@@ -401,6 +441,8 @@ export function mount(article: HTMLElement): () => void {
     if (signal.aborted) return;
     controller.abort();
     observer?.disconnect();
+    inkObserver?.disconnect();
+    pendingInk.clear();
     if (frame !== undefined) doc.defaultView?.cancelAnimationFrame(frame);
     reset();
     for (const pair of pairs) clearInk(pair);
