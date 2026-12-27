@@ -4,10 +4,10 @@ import { fileURLToPath } from 'url';
 createRequire(import.meta.url);
 
 // quartz-resource:src/bootstrap.inline.ts?raw
-var bootstrap_inline_default = '(()=>{var s="article aside.margin-note[data-margin-anchor]",r=null,i,e=0;function t(){e++,r=null;let n=i;i=void 0,n?.()}function l(){let n=document.querySelector(s)?.closest("article"),c=window.quartzStaticUrl;if(!n||!c){t();return}if(n===r)return;t(),r=n;let a=e;(async()=>{try{let o=new URL("plugins/rough-notation/client.js?v=2",c).href,{mount:u}=await import(o);if(a!==e||!n.isConnected)return;i=u(n)}catch(o){if(a!==e)return;t(),console.warn("[rough-notation] Could not enhance margin notes.",o)}})()}document.addEventListener("prenav",t);document.addEventListener("nav",l);l();})();\n';
+var bootstrap_inline_default = '(()=>{var u="article :is(mark[data-ink], p[data-margin-note][data-ink], aside.margin-note[data-margin-anchor])",r=null,i,t=0;function e(){t++,r=null;let n=i;i=void 0,n?.()}function l(){let n=document.querySelector(u)?.closest("article"),a=window.quartzStaticUrl;if(!n||!a){e();return}if(n===r)return;e(),r=n;let c=t;(async()=>{try{let o=new URL("plugins/rough-notation/client.js?v=3",a).href,{mount:s}=await import(o);if(c!==t||!n.isConnected)return;i=s(n)}catch(o){if(c!==t)return;e(),console.warn("[rough-notation] Could not enhance ink annotations or margin notes.",o)}})()}document.addEventListener("prenav",e);document.addEventListener("nav",l);l();})();\n';
 
 // quartz-resource:src/style.css?raw
-var style_default = "/* Notes stay in normal flow until the client finds enough free space. */\n:where(article.has-margin-notes, article:has(aside.margin-note[data-margin-anchor])) {\n  --margin-width: 220px;\n  --margin-gap: 40px;\n  --margin-ink: var(--darkgray, currentColor);\n  position: relative;\n}\n\narticle aside.margin-note[data-margin-anchor] {\n  box-sizing: border-box;\n  margin-block: 0.75em;\n  padding-inline-start: 0.75em;\n  border-inline-start: 2px solid var(--margin-ink);\n  overflow-wrap: anywhere;\n  text-align: start;\n}\n\narticle aside.margin-note[data-margin-anchor] > .margin-title {\n  color: var(--margin-ink);\n  font-weight: 600;\n}\n\narticle :is(.margin-reference, .margin-back) {\n  color: var(--margin-ink);\n  padding-inline: 0.15em;\n}\n\narticle :is(.margin-reference, .margin-back, [data-margin-note]):focus-visible {\n  outline: 2px solid currentColor;\n  outline-offset: 2px;\n}\n\n/* The client measures physical coordinates and opts in only when the gutter fits. */\n@media screen {\n  article aside.margin-note[data-margin-anchor].margin-positioned {\n    position: absolute;\n    left: var(--margin-note-left);\n    top: var(--margin-note-top);\n    width: var(--margin-width);\n    margin: 0;\n  }\n}\n\narticle mark[data-ink].margin-enhanced {\n  background: none;\n  color: inherit;\n}\n\narticle:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor]))\n  svg:is(.margin-connectors, .rough-annotation) {\n  pointer-events: none;\n}\n\narticle aside.margin-note[data-margin-anchor].margin-related {\n  outline: 1px solid var(--margin-ink);\n  outline-offset: 2px;\n}\n\narticle [data-margin-note].margin-related {\n  outline: 1px solid var(--margin-ink);\n  outline-offset: 2px;\n}\n\narticle .margin-reference.margin-related {\n  text-decoration: underline;\n}\n\narticle svg.margin-connectors .margin-connector.margin-related {\n  stroke-width: 1.75;\n}\n\n@media (forced-colors: active) {\n  article mark[data-ink] {\n    text-decoration: underline;\n  }\n}\n\n@media print {\n  article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor])) {\n    min-height: 0 !important;\n  }\n\n  article aside.margin-note[data-margin-anchor].margin-positioned {\n    position: static !important;\n    width: auto !important;\n  }\n\n  article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor]))\n    svg:is(.margin-connectors, .rough-annotation) {\n    display: none;\n  }\n\n  article mark[data-ink] {\n    text-decoration: underline;\n  }\n}\n";
+var style_default = "/* Notes stay in normal flow until the client finds enough free space. */\n:where(article.has-margin-notes, article:has(aside.margin-note[data-margin-anchor])) {\n  --margin-width: 220px;\n  --margin-gap: 40px;\n  --margin-ink: var(--darkgray, currentColor);\n  position: relative;\n}\n\narticle aside.margin-note[data-margin-anchor] {\n  box-sizing: border-box;\n  margin-block: 0.75em;\n  padding-inline-start: 0.75em;\n  border-inline-start: 2px solid var(--margin-ink);\n  overflow-wrap: anywhere;\n  text-align: start;\n}\n\narticle aside.margin-note[data-margin-anchor] > .margin-title {\n  color: var(--margin-ink);\n  font-weight: 600;\n}\n\narticle :is(.margin-reference, .margin-back) {\n  color: var(--margin-ink);\n  padding-inline: 0.15em;\n}\n\narticle :is(.margin-reference, .margin-back, [data-margin-note]):focus-visible {\n  outline: 2px solid currentColor;\n  outline-offset: 2px;\n}\n\n/* The client measures physical coordinates and opts in only when the gutter fits. */\n@media screen {\n  article aside.margin-note[data-margin-anchor].margin-positioned {\n    position: absolute;\n    left: var(--margin-note-left);\n    top: var(--margin-note-top);\n    width: var(--margin-width);\n    margin: 0;\n  }\n}\n\narticle mark[data-ink].margin-enhanced {\n  background: none;\n  color: inherit;\n}\n\narticle svg:is(.margin-connectors, .margin-ink) {\n  pointer-events: none;\n}\n\narticle svg.margin-ink-default-highlight {\n  /* Apply opacity to the whole annotation so repeated strokes don't darken the fill. */\n  opacity: 0.3;\n}\n\narticle svg.margin-ink-custom-width > path {\n  stroke-width: var(--margin-highlight-stroke);\n}\n\narticle aside.margin-note[data-margin-anchor].margin-related {\n  outline: 1px solid var(--margin-ink);\n  outline-offset: 2px;\n}\n\narticle [data-margin-note].margin-related {\n  outline: 1px solid var(--margin-ink);\n  outline-offset: 2px;\n}\n\narticle .margin-reference.margin-related {\n  text-decoration: underline;\n}\n\narticle svg.margin-connectors .margin-connector.margin-related {\n  stroke-width: 1.75;\n}\n\n@media (forced-colors: active) {\n  article mark[data-ink] {\n    text-decoration: underline;\n  }\n}\n\n@media print {\n  article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor])) {\n    min-height: 0 !important;\n  }\n\n  article aside.margin-note[data-margin-anchor].margin-positioned {\n    position: static !important;\n    width: auto !important;\n  }\n\n  article svg:is(.margin-connectors, .margin-ink) {\n    display: none;\n  }\n\n  article mark[data-ink] {\n    text-decoration: underline;\n  }\n}\n";
 
 // node_modules/unist-util-is/lib/index.js
 var convert = (
@@ -294,13 +294,109 @@ function link(id, label, symbol, className) {
     children: [{ type: "text", value: symbol }]
   };
 }
+var inkStyles = /* @__PURE__ */ new Set([
+  "underline",
+  "circle",
+  "box",
+  "highlight",
+  "strike-through",
+  "crossed-off",
+  "bracket"
+]);
+var inkColors = new Set(
+  `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet
+  brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue
+  darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange
+  darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise
+  darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia
+  gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo
+  ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue
+  lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon
+  mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue
+  mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin
+  navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+  paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple
+  red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+  slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent
+  turquoise violet wheat white whitesmoke yellow yellowgreen`.split(/\s+/)
+);
+var bracketSides = /* @__PURE__ */ new Set(["left", "right", "top", "bottom"]);
+var inkOptions = {
+  color: "dataInkColor",
+  duration: "dataInkDuration",
+  stroke: "dataInkStroke",
+  iterations: "dataInkIterations",
+  padding: "dataInkPadding",
+  animate: "dataInkAnimate",
+  group: "dataInkGroup",
+  brackets: "dataInkBrackets"
+};
+var maxInkSpecLength = 512;
+function inkNumber(value, min, max, integer = false) {
+  if (!(integer ? /^\d+$/.test(value) : /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)))
+    return;
+  const number = Number(value);
+  if (number >= min && number <= max) return String(number);
+}
+function inkValue(key, value) {
+  const lower = value.toLowerCase();
+  switch (key) {
+    case "color":
+      if (inkColors.has(lower) || /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.test(lower))
+        return lower;
+      break;
+    case "duration":
+      return inkNumber(value, 0, 6e4, true);
+    case "stroke":
+      return inkNumber(value, 0.1, 32);
+    case "iterations":
+      return inkNumber(value, 1, 10, true);
+    case "padding":
+      return inkNumber(value, 0, 100);
+    case "animate":
+      if (lower === "true" || lower === "false") return lower;
+      break;
+    case "group":
+      if (/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(value)) return value;
+      break;
+    case "brackets": {
+      const sides = lower.split(",");
+      if (sides.every((side) => bracketSides.has(side))) return [...new Set(sides)].join(",");
+      break;
+    }
+  }
+}
+function inkSpec(source) {
+  const properties = {};
+  if (typeof source !== "string" || source.length > maxInkSpecLength) return properties;
+  const tokens = source.trim().split(/\s+/);
+  const first = tokens[0]?.toLowerCase();
+  const style = first === "default" ? "underline" : first;
+  if (style && inkStyles.has(style)) {
+    properties.dataInk = style;
+    tokens.shift();
+  }
+  for (const token of tokens) {
+    const match = /^([a-z]+)=(\S+)$/i.exec(token);
+    if (!match) continue;
+    const key = match[1].toLowerCase();
+    if (!Object.hasOwn(inkOptions, key)) continue;
+    const value = inkValue(key, match[2]);
+    if (value !== void 0) properties[inkOptions[key]] = value;
+  }
+  return properties;
+}
+function isHighlight(node) {
+  return node.tagName === "mark" && hasClass(node, "text-highlight");
+}
 function highlights(paragraph) {
   const marks = [];
   function collect(parent, outsideLink) {
     for (const node of parent.children) {
       if (node.type !== "element") continue;
       const site = outsideLink ?? { parent, after: node };
-      if (node.tagName === "mark" && hasClass(node, "text-highlight")) {
+      if (isHighlight(node)) {
         marks.push({ mark: node, site });
       }
       collect(node, node.tagName === "a" ? site : outsideLink);
@@ -311,8 +407,22 @@ function highlights(paragraph) {
 }
 function transformMargins(tree, options, warn) {
   const used = /* @__PURE__ */ new Set();
-  visit(tree, "element", (node) => {
+  const standalone = /* @__PURE__ */ new WeakSet();
+  visit(tree, "element", (node, index, parent) => {
     if (node.properties.id) used.add(String(node.properties.id));
+    if (!isHighlight(node) || index === void 0 || !parent) return;
+    const suffix = parent.children[index + 1];
+    if (suffix?.type !== "text" || suffix.value[0] !== "{") return;
+    const close = suffix.value.slice(0, maxInkSpecLength + 2).indexOf("}");
+    if (close === -1) return;
+    const source = suffix.value.slice(1, close);
+    if (!/^[ \t]*[a-z-]+(?:[ \t]+[a-z]+=[^\s{}]+)*[ \t]*$/i.test(source)) return;
+    const spec = inkSpec(source);
+    if (!spec.dataInk) return;
+    Object.assign(node.properties, spec);
+    standalone.add(node);
+    suffix.value = suffix.value.slice(close + 1);
+    if (!suffix.value) parent.children.splice(index + 1, 1);
   });
   function identify(node, base) {
     if (node.properties.id) return String(node.properties.id);
@@ -338,8 +448,12 @@ function transformMargins(tree, options, warn) {
     const body = child(node, "callout-content");
     if (!header || !title || !body || !body.children.some((n) => n.type === "element" || n.type === "text" && n.value.trim()))
       continue;
-    const marks = highlights(previous);
-    if (marks.length > 1) {
+    const spec = inkSpec(node.properties.dataCalloutMetadata);
+    const bracket = spec.dataInk === "bracket";
+    const marks = bracket ? [] : highlights(previous);
+    const plainMarks = marks.filter(({ mark }) => !standalone.has(mark));
+    const candidates = plainMarks.length ? plainMarks : marks;
+    if (candidates.length > 1) {
       warn(
         "Multiple highlights before a margin note. Use one highlight or none; leaving the callout inline.",
         node
@@ -347,8 +461,12 @@ function transformMargins(tree, options, warn) {
       continue;
     }
     count++;
-    const highlight = marks[0];
+    const highlight = candidates[0];
     const anchor = highlight?.mark ?? previous;
+    if (highlight || bracket) {
+      Object.assign(anchor.properties, spec);
+      anchor.properties.dataInk ??= "underline";
+    }
     const anchorId = identify(anchor, `margin-anchor-${count}`);
     const noteId = identify(node, `margin-note-${count}`);
     anchor.properties.dataMarginNote = noteId;
@@ -359,7 +477,6 @@ function transformMargins(tree, options, warn) {
       "margin-reference"
     );
     if (highlight) {
-      anchor.properties.dataInk = node.properties.dataCalloutMetadata === "circle" ? "circle" : "underline";
       const { parent, after } = highlight.site;
       parent.children.splice(parent.children.indexOf(after) + 1, 0, reference);
     } else {

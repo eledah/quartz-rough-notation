@@ -28,6 +28,40 @@ async function render(source: string, blockWrappers: boolean) {
 }
 
 describe.each([true, false])("OFM blockWrappers=%s", (wrapped) => {
+  it("renders standalone styles without changing ordinary highlights", async () => {
+    const styles = ["underline", "circle", "box", "highlight", "strike-through", "crossed-off", "bracket"];
+    const { tags, tree } = await render(
+      styles.map((style) => `==متن=={${style}}`).join(" و ") + " ==ordinary== ==unknown=={typo}", wrapped,
+    );
+    expect(tags("mark").map((mark) => mark.properties.dataInk)).toEqual([...styles, undefined, undefined]);
+    expect(JSON.stringify(tree)).not.toContain("{underline}");
+    expect(JSON.stringify(tree)).toContain("{typo}");
+    expect(tags("aside")).toHaveLength(0);
+  });
+
+  it("retains animation settings and rejects malformed options", async () => {
+    const { tags } = await render(
+      "==A=={box color=red duration=1200 stroke=2 iterations=2 padding=3 group=demo animate=false} " +
+        "==B=={underline color=url(x) stroke=-2 duration=NaN}", wrapped,
+    );
+    expect(tags("mark")[0]?.properties).toMatchObject({
+      dataInk: "box", dataInkColor: "red", dataInkDuration: "1200", dataInkStroke: "2",
+      dataInkIterations: "2", dataInkPadding: "3", dataInkGroup: "demo", dataInkAnimate: "false",
+    });
+    const invalid = tags("mark")[1]!.properties;
+    for (const key of ["dataInkColor", "dataInkStroke", "dataInkDuration"]) expect(invalid[key]).toBeUndefined();
+  });
+
+  it("supports paragraph brackets and callout options", async () => {
+    const { tags } = await render(
+      "یک بند کامل.\n\n> [!margin|bracket brackets=left,right] عنوان\n> متن\n\n" +
+      "==کلمه==\n\n> [!margin|box color=red] عنوان\n> متن", wrapped,
+    );
+    expect(tags("aside")).toHaveLength(2);
+    expect(tags("p")[0]?.properties).toMatchObject({dataInk: "bracket", dataInkBrackets: "left,right"});
+    expect(tags("mark")[0]?.properties).toMatchObject({dataInk: "box", dataInkColor: "red"});
+  });
+
   it("keeps formatted content and adds a reference after the linked phrase", async () => {
     const { tree, tags } = await render(
       "متن [==یکی==](https://example.net) و ادامه.\n\n" +

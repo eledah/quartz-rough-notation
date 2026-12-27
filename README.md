@@ -30,9 +30,38 @@ Rereading can give a sentence ==a new meaning==.
 > Did the text change, or did the reader?
 ```
 
-Use `[!margin|circle]` to circle a short highlight instead of underlining it. Unknown styles use the underline. If the paragraph has no highlight, the note links to the paragraph without drawing over it. If the paragraph has several highlights, Quartz warns and leaves the original callout in place rather than guessing. Nested, detached, and malformed callouts are also left in place.
+For ink without a note, put `{style}` immediately after the closing `==`. For a note, put the style after `margin|` in the callout. Both forms accept `underline`, `circle`, `box`, `highlight`, `strike-through`, `crossed-off`, and `bracket`. Plain `==highlights==` without a callout stay unchanged.
 
-Underlines and circles draw themselves once per page visit, when the highlight first comes into view. Resizing does not replay the animation. If you prefer reduced motion or your browser does not support Intersection Observer, the ink is drawn without animation. With JavaScript disabled, the original highlight remains.
+```markdown
+==Read=={underline group=steps} then ==consider=={circle group=steps duration=1200}.
+
+==Keep this=={box color=teal stroke=2 iterations=2 padding=5 animate=false}.
+
+An ==earlier draft== of the sentence.
+
+> [!margin|strike-through color=red] Revision
+> This wording has changed.
+
+This whole paragraph needs context.
+
+> [!margin|bracket brackets=left,right padding=8] Context
+> No highlight is needed to bracket a paragraph.
+```
+
+| Option | Values |
+| --- | --- |
+| `color` | Named CSS color or hex literal. |
+| `duration` | 0–60000 milliseconds. Zero draws immediately. |
+| `stroke` | 0.1–32 pixels. |
+| `iterations` | 1–10 strokes. |
+| `padding` | 0–100 pixels. |
+| `brackets` | Comma-separated `left`, `right`, `top`, `bottom` without spaces. Defaults to `right`. |
+| `animate` | `true` or `false`. |
+| `group` | A shared name using letters, digits, hyphens or underscores. The first visible animated member starts the group in document order. |
+
+Ungrouped ink draws once when it enters view. Resizing does not replay the animation. Reduced motion or a missing Intersection Observer produces static ink. Without JavaScript the original highlight remains. This suffix syntax is a Quartz extension, not a native Obsidian preview feature.
+
+`[!margin]` defaults to underline. A bracket callout targets the whole paragraph. Other notes without a highlight link to the paragraph without drawing over it. If several highlights are present, a single plain highlight takes priority over standalone ink. Ambiguous callouts remain in place with a warning. Unknown standalone styles stay literal; unknown callout styles fall back to underline.
 
 ## Style the annotated article
 

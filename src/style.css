@@ -46,9 +46,17 @@ article mark[data-ink].margin-enhanced {
   color: inherit;
 }
 
-article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor]))
-  svg:is(.margin-connectors, .rough-annotation) {
+article svg:is(.margin-connectors, .margin-ink) {
   pointer-events: none;
+}
+
+article svg.margin-ink-default-highlight {
+  /* Apply opacity to the whole annotation so repeated strokes don't darken the fill. */
+  opacity: 0.3;
+}
+
+article svg.margin-ink-custom-width > path {
+  stroke-width: var(--margin-highlight-stroke);
 }
 
 article aside.margin-note[data-margin-anchor].margin-related {
@@ -85,8 +93,7 @@ article svg.margin-connectors .margin-connector.margin-related {
     width: auto !important;
   }
 
-  article:is(.has-margin-notes, :has(aside.margin-note[data-margin-anchor]))
-    svg:is(.margin-connectors, .rough-annotation) {
+  article svg:is(.margin-connectors, .margin-ink) {
     display: none;
   }
 

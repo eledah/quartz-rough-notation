@@ -2,7 +2,7 @@
 
 type MarginClient = typeof import("./client");
 
-const noteSelector = "article aside.margin-note[data-margin-anchor]";
+const inkOrNoteSelector = "article :is(mark[data-ink], p[data-margin-note][data-ink], aside.margin-note[data-margin-anchor])";
 let current: HTMLElement | null = null;
 let dispose: (() => void) | undefined;
 let generation = 0;
@@ -16,7 +16,7 @@ function reset() {
 }
 
 function sync() {
-  const article = document.querySelector(noteSelector)?.closest("article");
+  const article = document.querySelector(inkOrNoteSelector)?.closest("article");
   const base = window.quartzStaticUrl;
   if (!article || !base) {
     reset();
@@ -30,7 +30,7 @@ function sync() {
 
   void (async () => {
     try {
-      const url = new URL("plugins/rough-notation/client.js?v=2", base).href;
+      const url = new URL("plugins/rough-notation/client.js?v=3", base).href;
       const { mount }: MarginClient = await import(url);
       // The DOM morph may reuse the article node; connectivity alone does not identify a page.
       if (pending !== generation || !article.isConnected) return;
@@ -38,7 +38,7 @@ function sync() {
     } catch (error) {
       if (pending !== generation) return;
       reset();
-      console.warn("[rough-notation] Could not enhance margin notes.", error);
+      console.warn("[rough-notation] Could not enhance ink annotations or margin notes.", error);
     }
   })();
 }

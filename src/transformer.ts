@@ -45,6 +45,111 @@ function link(id: string, label: string, symbol: string, className: string): Ele
   };
 }
 
+const inkStyles = new Set([
+  "underline",
+  "circle",
+  "box",
+  "highlight",
+  "strike-through",
+  "crossed-off",
+  "bracket",
+]);
+
+// Only literal CSS colors: no variables, functions, or declaration fragments.
+const inkColors = new Set(
+  `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet
+  brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue
+  darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange
+  darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise
+  darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia
+  gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo
+  ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue
+  lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon
+  mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue
+  mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin
+  navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+  paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple
+  red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+  slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent
+  turquoise violet wheat white whitesmoke yellow yellowgreen`.split(/\s+/),
+);
+const bracketSides = new Set(["left", "right", "top", "bottom"]);
+const inkOptions = {
+  color: "dataInkColor",
+  duration: "dataInkDuration",
+  stroke: "dataInkStroke",
+  iterations: "dataInkIterations",
+  padding: "dataInkPadding",
+  animate: "dataInkAnimate",
+  group: "dataInkGroup",
+  brackets: "dataInkBrackets",
+} as const;
+const maxInkSpecLength = 512;
+
+type InkOption = keyof typeof inkOptions;
+
+function inkNumber(value: string, min: number, max: number, integer = false) {
+  if (!(integer ? /^\d+$/.test(value) : /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)))
+    return;
+  const number = Number(value);
+  if (number >= min && number <= max) return String(number);
+}
+
+function inkValue(key: InkOption, value: string) {
+  const lower = value.toLowerCase();
+  switch (key) {
+    case "color":
+      if (inkColors.has(lower) || /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.test(lower))
+        return lower;
+      break;
+    case "duration":
+      return inkNumber(value, 0, 60_000, true);
+    case "stroke":
+      return inkNumber(value, 0.1, 32);
+    case "iterations":
+      return inkNumber(value, 1, 10, true);
+    case "padding":
+      return inkNumber(value, 0, 100);
+    case "animate":
+      if (lower === "true" || lower === "false") return lower;
+      break;
+    case "group":
+      if (/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(value)) return value;
+      break;
+    case "brackets": {
+      const sides = lower.split(",");
+      if (sides.every((side) => bracketSides.has(side))) return [...new Set(sides)].join(",");
+      break;
+    }
+  }
+}
+
+function inkSpec(source: unknown) {
+  const properties: Element["properties"] = {};
+  if (typeof source !== "string" || source.length > maxInkSpecLength) return properties;
+  const tokens = source.trim().split(/\s+/);
+  const first = tokens[0]?.toLowerCase();
+  const style = first === "default" ? "underline" : first;
+  if (style && inkStyles.has(style)) {
+    properties.dataInk = style;
+    tokens.shift();
+  }
+  for (const token of tokens) {
+    const match = /^([a-z]+)=(\S+)$/i.exec(token);
+    if (!match) continue;
+    const key = match[1]!.toLowerCase() as InkOption;
+    if (!Object.hasOwn(inkOptions, key)) continue;
+    const value = inkValue(key, match[2]!);
+    if (value !== undefined) properties[inkOptions[key]] = value;
+  }
+  return properties;
+}
+
+function isHighlight(node: Element) {
+  return node.tagName === "mark" && hasClass(node, "text-highlight");
+}
+
 interface ReferenceSite {
   parent: Element;
   after: Element;
@@ -56,7 +161,7 @@ function highlights(paragraph: Element) {
     for (const node of parent.children) {
       if (node.type !== "element") continue;
       const site = outsideLink ?? { parent, after: node };
-      if (node.tagName === "mark" && hasClass(node, "text-highlight")) {
+      if (isHighlight(node)) {
         marks.push({ mark: node, site });
       }
       collect(node, node.tagName === "a" ? site : outsideLink);
@@ -72,8 +177,23 @@ export function transformMargins(
   warn: (message: string, node: Element) => void,
 ) {
   const used = new Set<string>();
-  visit(tree, "element", (node) => {
+  const standalone = new WeakSet<Element>();
+  visit(tree, "element", (node, index, parent) => {
     if (node.properties.id) used.add(String(node.properties.id));
+    if (!isHighlight(node) || index === undefined || !parent) return;
+    const suffix = parent.children[index + 1];
+    if (suffix?.type !== "text" || suffix.value[0] !== "{") return;
+    const close = suffix.value.slice(0, maxInkSpecLength + 2).indexOf("}");
+    if (close === -1) return;
+    const source = suffix.value.slice(1, close);
+    // Leave ordinary brace text alone unless it has the annotation's token shape.
+    if (!/^[ \t]*[a-z-]+(?:[ \t]+[a-z]+=[^\s{}]+)*[ \t]*$/i.test(source)) return;
+    const spec = inkSpec(source);
+    if (!spec.dataInk) return;
+    Object.assign(node.properties, spec);
+    standalone.add(node);
+    suffix.value = suffix.value.slice(close + 1);
+    if (!suffix.value) parent.children.splice(index + 1, 1);
   });
   function identify(node: Element, base: string) {
     if (node.properties.id) return String(node.properties.id);
@@ -106,8 +226,13 @@ export function transformMargins(
     )
       continue;
 
-    const marks = highlights(previous);
-    if (marks.length > 1) {
+    const spec = inkSpec(node.properties.dataCalloutMetadata);
+    const bracket = spec.dataInk === "bracket";
+    const marks = bracket ? [] : highlights(previous);
+    // Prefer a plain highlight when standalone annotations are in the same paragraph.
+    const plainMarks = marks.filter(({ mark }) => !standalone.has(mark));
+    const candidates = plainMarks.length ? plainMarks : marks;
+    if (candidates.length > 1) {
       warn(
         "Multiple highlights before a margin note. Use one highlight or none; leaving the callout inline.",
         node,
@@ -115,8 +240,12 @@ export function transformMargins(
       continue;
     }
     count++;
-    const highlight = marks[0];
+    const highlight = candidates[0];
     const anchor = highlight?.mark ?? previous;
+    if (highlight || bracket) {
+      Object.assign(anchor.properties, spec);
+      anchor.properties.dataInk ??= "underline";
+    }
     const anchorId = identify(anchor, `margin-anchor-${count}`);
     const noteId = identify(node, `margin-note-${count}`);
     anchor.properties.dataMarginNote = noteId;
@@ -127,8 +256,6 @@ export function transformMargins(
       "margin-reference",
     );
     if (highlight) {
-      anchor.properties.dataInk =
-        node.properties.dataCalloutMetadata === "circle" ? "circle" : "underline";
       // When the phrase is linked, insert after the enclosing link rather than inside it.
       const { parent, after } = highlight.site;
       parent.children.splice(parent.children.indexOf(after) + 1, 0, reference);

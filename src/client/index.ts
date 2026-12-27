@@ -1,12 +1,14 @@
 // Use an npm alias so this import does not resolve to the Quartz plugin itself.
-import { annotate } from "rough-notation-browser";
+import { annotate, annotationGroup } from "rough-notation-browser";
 
 const svgNS = "http://www.w3.org/2000/svg";
 const noteGap = 12;
 const maxDrift = 72;
 const maxTail = 112;
 const edge = 12;
-const inkColor = "var(--margin-ink, currentColor)";
+const inkColor = "var(--margin-ink, var(--darkgray, currentColor))";
+const inkTypes = new Set(["underline", "circle", "box", "highlight", "strike-through", "crossed-off", "bracket"]);
+const bracketSides = ["left", "right", "top", "bottom"] as const;
 const mounted = new WeakMap<HTMLElement, () => void>();
 
 interface Pair {
@@ -16,10 +18,21 @@ interface Pair {
   refs: HTMLElement[];
   path: SVGPathElement;
   bend: number;
-  ink?: ReturnType<typeof annotate>;
-  inkSvg?: Element;
-  inkKind?: string;
-  inkGeometry?: string;
+}
+
+type InkConfig = Parameters<typeof annotate>[1];
+
+interface Ink {
+  anchor: HTMLElement;
+  config: InkConfig & { animate: boolean };
+  group?: string;
+  visible?: boolean;
+  played?: boolean;
+  annotation?: ReturnType<typeof annotate>;
+  svg?: SVGSVGElement;
+  rtl?: boolean;
+  geometry?: string;
+  restorePosition?: () => void;
 }
 
 interface Placement {
@@ -44,59 +57,99 @@ function clearPlacement(note: HTMLElement) {
   note.style.removeProperty("--margin-note-top");
 }
 
-function clearInk(pair: Pair) {
-  pair.ink?.remove();
-  pair.ink = pair.inkSvg = pair.inkKind = pair.inkGeometry = undefined;
-  pair.anchor.classList.remove("margin-enhanced");
+function inkNumber(value: string | undefined, min: number, max: number, integer = false) {
+  if (!value || !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return;
+  const number = Number(value);
+  if (number >= min && number <= max && (!integer || Number.isInteger(number))) return number;
 }
 
-function drawInk(pair: Pair, forcedColors: boolean, animate: boolean) {
-  const { anchor } = pair;
-  if (!anchor.hasAttribute("data-ink")) return;
+function readInk(anchor: HTMLElement): Ink {
+  const data = anchor.dataset;
+  const type = inkTypes.has(data.ink ?? "") ? (data.ink as InkConfig["type"]) : "underline";
+  const animationDuration = inkNumber(data.inkDuration, 0, 60_000, true);
+  const iterations = inkNumber(data.inkIterations, 1, 10, true) ?? 1;
+  const brackets = [...new Set(data.inkBrackets?.split(","))].filter(
+    (side): side is (typeof bracketSides)[number] => bracketSides.some((valid) => side === valid),
+  );
+  const sides = brackets.length ? brackets : (["right"] as const);
+  return {
+    anchor,
+    group: data.inkGroup || undefined,
+    config: {
+      type,
+      multiline: anchor.tagName === "MARK",
+      animate: data.inkAnimate !== "false" && animationDuration !== 0,
+      animationDuration,
+      color: data.inkColor || (type === "highlight" ? undefined : inkColor),
+      strokeWidth: inkNumber(data.inkStroke, 0.1, 32) ?? (type === "highlight" ? undefined : 1.5),
+      padding: inkNumber(data.inkPadding, 0, 100) ?? 2,
+      iterations,
+      // Rough Notation draws each bracket side once, independent of iterations.
+      brackets: type === "bracket" ? Array.from({ length: iterations }, () => sides).flat() : undefined,
+    },
+  };
+}
+
+function clearInk(ink: Ink) {
+  if (!ink.annotation) return;
+  ink.annotation.remove();
+  ink.restorePosition?.();
+  ink.annotation = ink.svg = ink.rtl = ink.geometry = ink.restorePosition = undefined;
+  ink.anchor.classList.remove("margin-enhanced");
+}
+
+function prepareInk(ink: Ink) {
+  const { anchor, config } = ink;
   const rects = fragments(anchor);
-  if (forcedColors || !rects.length || getComputedStyle(anchor).visibility !== "visible") {
-    clearInk(pair);
+  const style = getComputedStyle(anchor);
+  if (!rects.length || style.visibility !== "visible") {
+    clearInk(ink);
     return;
   }
-  const rtl = getComputedStyle(anchor).direction === "rtl";
-  const type = anchor.dataset.ink === "circle" && rects.length === 1 ? "circle" : "underline";
-  const kind = `${type}:${rtl}`;
-  if (pair.inkKind !== kind) {
-    clearInk(pair);
-    pair.ink = annotate(anchor, {
-      type,
-      rtl,
-      multiline: true,
-      animate: false,
-      color: inkColor,
-      strokeWidth: 1.5,
-      padding: 2,
-      iterations: 1,
-    });
-    const svg = anchor.nextElementSibling;
-    if (!svg?.matches("svg.rough-annotation")) {
-      clearInk(pair);
+  const rtl = style.direction === "rtl";
+  if (ink.rtl !== rtl) {
+    clearInk(ink);
+    const highlight = config.type === "highlight";
+    const sibling = () => (highlight ? anchor.previousElementSibling : anchor.nextElementSibling);
+    const existing = sibling();
+    const position = anchor.style.getPropertyValue("position");
+    const priority = anchor.style.getPropertyPriority("position");
+    const color = config.color ?? "var(--margin-highlight, #e5a51a)";
+    ink.annotation = annotate(anchor, { ...config, color, rtl, animate: false });
+    // Rough Notation inserts highlights before the text and may set its inline position.
+    if (highlight && position !== anchor.style.position && anchor.style.position === "relative") {
+      ink.restorePosition = () => {
+        if (anchor.style.position !== "relative" || anchor.style.getPropertyPriority("position")) return;
+        if (position) anchor.style.setProperty("position", position, priority);
+        else anchor.style.removeProperty("position");
+      };
+    }
+    const svg = sibling();
+    if (svg === existing || !(svg instanceof SVGSVGElement) || !svg.classList.contains("rough-annotation")) {
+      clearInk(ink);
       return;
+    }
+    svg.classList.add("margin-ink");
+    svg.classList.toggle("margin-ink-default-highlight", highlight && !config.color);
+    if (highlight && config.strokeWidth !== undefined) {
+      // The library normally fixes highlighter thickness to the text's height.
+      svg.classList.add("margin-ink-custom-width");
+      svg.style.setProperty("--margin-highlight-stroke", `${config.strokeWidth}px`);
     }
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
-    pair.inkSvg = svg;
-    pair.inkKind = kind;
+    ink.svg = svg;
+    ink.rtl = rtl;
   }
-  const origin = pair.inkSvg?.getBoundingClientRect();
-  if (!origin || !pair.ink) return;
+  const origin = ink.svg?.getBoundingClientRect();
+  if (!origin || !ink.annotation) return;
   const geometry = rects
     .flatMap((rect) => [rect.left - origin.left, rect.top - origin.top, rect.width, rect.height])
     .map((value) => value.toFixed(1))
     .join(",");
-  if (pair.inkGeometry !== geometry) {
-    pair.ink.animate = animate;
-    pair.ink.show();
-    // Rough Notation also redraws on resize; only this first show may animate.
-    pair.ink.animate = false;
-    pair.inkGeometry = geometry;
-    anchor.classList.toggle("margin-enhanced", !!pair.inkSvg?.firstElementChild);
-  }
+  if (ink.geometry === geometry) return;
+  ink.geometry = geometry;
+  return ink.annotation;
 }
 
 // Only the final, horizontal approach may enter the article. Don't route it
@@ -233,31 +286,41 @@ export function mount(article: HTMLElement): () => void {
     overlay.append(path);
     pairs.push({ note, anchor, passage, refs, path, bend: (hash % 9) - 4 });
   }
-  if (!pairs.length) return () => {};
-  article.classList.add("has-margin-notes");
-  article.append(overlay);
+  // A paired mark also matches the standalone selector; query once in document order.
+  const inks = Array.from(
+    article.querySelectorAll<HTMLElement>("mark[data-ink], p[data-margin-note][data-ink]"),
+    readInk,
+  );
+  if (!pairs.length && !inks.length) return () => {};
+  if (pairs.length) {
+    article.classList.add("has-margin-notes");
+    article.append(overlay);
+  }
 
   const controller = new AbortController();
   const { signal } = controller;
   const forcedColors = window.matchMedia("(forced-colors: active)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  // Pending anchors keep their native highlight until the observer sees them.
-  const pendingInk = new Map<Element, boolean>();
+  const pendingInk = new Map<Element, Ink>();
+  const playedGroups = new Set<string>();
   const inkObserver =
-    typeof IntersectionObserver === "undefined"
+    !inks.length || typeof IntersectionObserver === "undefined"
       ? undefined
       : new IntersectionObserver((entries) => {
           for (const { target, isIntersecting } of entries) {
-            if (pendingInk.has(target)) pendingInk.set(target, isIntersecting);
+            const ink = pendingInk.get(target);
+            if (ink) ink.visible = isIntersecting;
           }
           schedule();
         });
   if (inkObserver) {
-    for (const { anchor } of pairs) {
-      if (anchor.hasAttribute("data-ink")) pendingInk.set(anchor, false);
+    for (const ink of inks) {
+      if (!ink.config.animate) continue;
+      pendingInk.set(ink.anchor, ink);
+      inkObserver.observe(ink.anchor);
     }
   }
-  const sidebars = Array.from(doc.querySelectorAll(".sidebar"));
+  const sidebars = pairs.length ? Array.from(doc.querySelectorAll(".sidebar")) : [];
   const ancestors: HTMLElement[] = [];
   for (let el: HTMLElement | null = article; el; el = el.parentElement) ancestors.push(el);
   const minHeight = article.style.getPropertyValue("min-height");
@@ -282,9 +345,7 @@ export function mount(article: HTMLElement): () => void {
     }
   }
 
-  function layout() {
-    frame = undefined;
-    if (signal.aborted || printing || !article.isConnected) return;
+  function layoutNotes() {
     reset();
     const style = getComputedStyle(article);
     const width = pixels(style.getPropertyValue("--margin-width"), 220);
@@ -379,20 +440,67 @@ export function mount(article: HTMLElement): () => void {
         if (path) pair.path.setAttribute("d", path);
       }
     }
-    for (const pair of pairs) {
-      const { anchor } = pair;
-      const pending = pendingInk.has(anchor);
-      const animate = pending && !reducedMotion.matches && !forcedColors.matches;
-      if (animate && !pendingInk.get(anchor)) {
-        inkObserver?.observe(anchor);
-        continue;
-      }
-      drawInk(pair, forcedColors.matches, animate);
-      if (pending && pair.inkSvg?.firstElementChild) {
-        pendingInk.delete(anchor);
-        inkObserver?.unobserve(anchor);
+  }
+
+  function finishInk(ink: Ink, annotation: ReturnType<typeof annotate>) {
+    // Rough Notation also redraws on resize; only the first show may animate.
+    annotation.animate = false;
+    const drawn = !!ink.svg?.firstElementChild;
+    ink.anchor.classList.toggle("margin-enhanced", drawn);
+    if (drawn) {
+      ink.played = true;
+      if (pendingInk.delete(ink.anchor)) inkObserver?.unobserve(ink.anchor);
+    }
+  }
+
+  function layoutInk() {
+    if (forcedColors.matches) {
+      for (const ink of inks) clearInk(ink);
+      return;
+    }
+    const motion = !!inkObserver && !reducedMotion.matches;
+    const starting = new Set<string>();
+    if (motion) {
+      for (const ink of pendingInk.values()) {
+        if (
+          ink.visible && ink.group && !playedGroups.has(ink.group) &&
+          getComputedStyle(ink.anchor).visibility === "visible"
+        ) {
+          starting.add(ink.group);
+        }
       }
     }
+    const batches = new Map<string, { ink: Ink; annotation: ReturnType<typeof annotate> }[]>();
+    for (const ink of inks) {
+      const { group } = ink;
+      const animate = motion && ink.config.animate && !ink.played && (!group || !playedGroups.has(group));
+      if (animate && !(group ? starting.has(group) : ink.visible)) continue;
+      const annotation = prepareInk(ink);
+      if (!annotation) continue;
+      annotation.animate = animate;
+      if (animate && group) {
+        const batch = batches.get(group) ?? [];
+        batch.push({ ink, annotation });
+        batches.set(group, batch);
+      } else {
+        annotation.show();
+        finishInk(ink, annotation);
+      }
+    }
+    // The first visible animated member starts its group, in DOM order. Members
+    // without layout at that point can be drawn later, without replaying the group.
+    for (const [group, batch] of batches) {
+      annotationGroup(batch.map(({ annotation }) => annotation)).show();
+      playedGroups.add(group);
+      for (const { ink, annotation } of batch) finishInk(ink, annotation);
+    }
+  }
+
+  function layout() {
+    frame = undefined;
+    if (signal.aborted || printing || !article.isConnected) return;
+    if (pairs.length) layoutNotes();
+    if (inks.length) layoutInk();
   }
 
   function schedule() {
@@ -403,7 +511,12 @@ export function mount(article: HTMLElement): () => void {
 
   for (const pair of pairs) watchPair(pair, signal);
   const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
-  for (const el of new Set([...ancestors, ...sidebars, ...pairs.flatMap(({ note, passage }) => [note, passage])])) {
+  for (const el of new Set([
+    ...ancestors,
+    ...sidebars,
+    ...pairs.flatMap(({ note, passage }) => [note, passage]),
+    ...inks.map(({ anchor }) => anchor.closest("p") ?? anchor.parentElement ?? anchor),
+  ])) {
     observer?.observe(el);
   }
   window.addEventListener("resize", schedule, { signal, passive: true });
@@ -417,7 +530,7 @@ export function mount(article: HTMLElement): () => void {
   reducedMotion.addEventListener("change", () => {
     // Finish any strokes already drawing, then render the pending marks statically.
     if (reducedMotion.matches) {
-      for (const { ink } of pairs) ink?.show();
+      for (const { annotation } of inks) annotation?.show();
     }
     schedule();
   }, { signal });
@@ -430,7 +543,7 @@ export function mount(article: HTMLElement): () => void {
   window.addEventListener("beforeprint", () => {
     printing = true;
     reset();
-    for (const pair of pairs) clearInk(pair);
+    for (const ink of inks) clearInk(ink);
   }, { signal });
   window.addEventListener("afterprint", () => {
     printing = false;
@@ -443,11 +556,14 @@ export function mount(article: HTMLElement): () => void {
     observer?.disconnect();
     inkObserver?.disconnect();
     pendingInk.clear();
+    playedGroups.clear();
     if (frame !== undefined) doc.defaultView?.cancelAnimationFrame(frame);
     reset();
-    for (const pair of pairs) clearInk(pair);
-    overlay.remove();
-    article.classList.remove("has-margin-notes");
+    for (const ink of inks) clearInk(ink);
+    if (pairs.length) {
+      overlay.remove();
+      article.classList.remove("has-margin-notes");
+    }
     mounted.delete(article);
   }
   if (window.addCleanup) window.addCleanup(dispose);
