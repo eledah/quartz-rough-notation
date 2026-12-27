@@ -30,7 +30,7 @@ function sync() {
 
   void (async () => {
     try {
-      const url = new URL("plugins/rough-notation/client.js", base).href;
+      const url = new URL("plugins/rough-notation/client.js?v=2", base).href;
       const { mount }: MarginClient = await import(url);
       // The DOM morph may reuse the article node; connectivity alone does not identify a page.
       if (pending !== generation || !article.isConnected) return;
